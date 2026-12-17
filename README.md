@@ -1,0 +1,77 @@
+# Kisa
+
+A small CleanShot-inspired screenshot tool for macOS 15+, living in the menu bar.
+
+## Build & run
+
+```sh
+./build.sh run        # builds build/Kisa.app and launches it
+swift test            # stitching + edge-detection tests
+```
+
+On first capture macOS asks for **Screen Recording** permission (System Settings → Privacy & Security →
+Screen & System Audio Recording), then relaunch. Auto-scroll additionally needs **Accessibility**.
+To start it again without rebuilding: `open build/Kisa.app`.
+
+Permissions are tied to the code signature. Without a certificate the build is ad-hoc signed and macOS asks
+again after every rebuild. To keep the grant, create a certificate once in **Keychain Access → Certificate
+Assistant → Create a Certificate…**: name `Kisa Dev`, Identity Type *Self Signed Root*, Certificate Type
+*Code Signing*. `build.sh` uses it automatically (or pass `SIGN_IDENTITY="Other Cert"`).
+
+## Sharing
+
+```sh
+./build.sh dist       # universal (Apple Silicon + Intel) build → dist/Kisa-<version>.zip
+```
+
+The zip contains `Kisa.app` and `How to install.txt` (from `Resources/HowToInstall.txt`). The app is
+self-signed, not notarized, so the recipient opens it once via System Settings → Privacy & Security →
+**Open Anyway**, then grants Screen Recording. Keep signing with the same certificate so updates keep
+their permissions. Kisa was called Shutter before; on first launch it moves over Shutter's settings,
+shortcuts and history.
+
+## Shortcuts
+
+| Shortcut | Action |
+|---|---|
+| ⌃⇧4 | Capture area (screen freezes; drag, or click for the whole screen) |
+| ⌃⇧3 | Capture fullscreen (screen under the pointer) |
+| ⌃⇧5 | Scrolling capture (press again to finish) |
+| ⌃⇧6 | Start / stop screen recording (.mov) |
+| ⌃⇧7 | Measure |
+| ⌃⇧H | Capture history |
+
+These are the defaults. Change them in **Settings…** (⌘, from the menu): click a shortcut and press new keys,
+Esc cancels, ⌫ clears. macOS ignores global shortcuts that only use ⌥/⇧, so a shortcut needs ⌘ or ⌃
+(bare F-keys work too). Settings also holds the after-capture options, the save folder and the
+**cat photographer**: a cat pops up and takes a flash photo after each screenshot (purely decorative;
+it runs after the capture and is never in the image; off with Reduce Motion).
+
+While selecting: **⇧** square selection · **M** toggle measure · **Esc** cancel.
+While measuring: hover shows distances to the nearest edges · drag for a ruler (⇧ snaps) · click copies `W × H`.
+
+After a capture a thumbnail appears bottom-left: hover for **Copy / Save / Edit / Close**, or drag it into any app.
+
+## Capture history
+
+Every screenshot and recording is listed in **Capture History** (⌃⇧H), grouped by day, for 30 days.
+Hover a capture for Copy / Edit / Show in Finder / Remove, double-click to open, or drag it out.
+Screenshots are stored in `~/Library/Application Support/Kisa/History`; recordings stay in the save
+folder and are only referenced. Turn it off with **Keep History** in the menu.
+
+## Editor
+
+Tools (key): Select V · Arrow A · Line L · Rectangle R · Ellipse O · Pen P · Highlighter H · Text T ·
+Counter N · Pixelate B · Crop C (Return applies). ⇧ constrains shapes / angles, Delete removes the
+selection, arrow keys nudge, ⌘Z / ⇧⌘Z undo/redo, ⇧⌘C copy, ⌘S save. Double-click text to edit it.
+
+## Layout
+
+- `Sources/KisaCore` – pure algorithms: `ScrollStitcher` (overlap matching with sticky header/footer
+  detection), `EdgeScanner` (measuring), `PixelBuffer`.
+- `Sources/Kisa/Capture` – ScreenCaptureKit helpers and the frozen-screen selection/measure overlay.
+- `Sources/Kisa/Scrolling` – scrolling capture session + HUD.
+- `Sources/Kisa/Recording` – `SCStream` + `SCRecordingOutput` recorder.
+- `Sources/Kisa/Editor` – annotation model, renderer, canvas and editor window.
+- `Sources/Kisa/History` – history store (30-day cleanup) and history window.
+- `Sources/Kisa/UI` – Quick Access thumbnails, hotkeys, output/prefs.

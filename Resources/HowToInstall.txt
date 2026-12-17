@@ -1,0 +1,28 @@
+Kisa – a little screenshot tool for your menu bar
+==================================================
+
+Needs macOS 15 (Sequoia) or newer. Works on Apple Silicon and Intel Macs.
+
+INSTALL
+1. Drag Kisa.app into your Applications folder.
+2. Open it. macOS will say it can't verify the app, because it isn't from the App Store
+   or a registered developer. Click "Done" (not "Move to Trash").
+3. Open System Settings → Privacy & Security, scroll down, and click "Open Anyway"
+   next to the message about Kisa. Confirm with your password. (Only needed once.)
+4. Kisa appears in the menu bar (camera icon). The first time you take a screenshot,
+   macOS asks for Screen Recording permission: turn Kisa on in
+   System Settings → Privacy & Security → Screen & System Audio Recording,
+   then quit and reopen Kisa (it offers a "Quit & Reopen" button).
+   If macOS asks to let Kisa "bypass the private window picker", click Allow.
+
+SHORTCUTS (change them in the menu → Settings…)
+  ⌃⇧4  Capture an area (drag; click for the whole screen; press M to measure)
+  ⌃⇧3  Capture the whole screen
+  ⌃⇧5  Scrolling capture (press again or click Done to finish)
+  ⌃⇧6  Start / stop screen recording
+  ⌃⇧7  Measure things on screen
+  ⌃⇧H  Capture history (last 30 days)
+
+After each capture a thumbnail appears in the corner: hover it to copy, save or edit,
+or drag it straight into another app. And yes, the cat is supposed to be there. 🐱📸
+(Turn it off in Settings if you must.)
