@@ -1,4 +1,5 @@
 import AppKit
+import Metal
 import SceneKit
 import SwiftUI
 
@@ -26,8 +27,10 @@ enum CatPhotographer {
 
     /// Returns false when the effect is off, so the caller can play the shutter sound itself.
     @discardableResult
-    static func play(onFlash: @escaping @MainActor () -> Void) -> Bool {
-        guard Prefs.catPhotographer, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return false }
+    /// `style` previews a particular cat (from Settings) even when the effect is off.
+    static func play(style: CatStyle? = nil, onFlash: @escaping @MainActor () -> Void) -> Bool {
+        guard style != nil || Prefs.catPhotographer,
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return false }
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main ?? NSScreen.screens[0]
 
@@ -41,7 +44,7 @@ enum CatPhotographer {
         w.level = .screenSaver
         w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         // Pop in from a random edge, somewhere away from the corners.
-        let model = Prefs.catStyle == .model3D ? CatModel.prototype : nil
+        let model = (style ?? Prefs.catStyle) == .model3D ? CatModel.prototype : nil
         let timing = model == nil ? CatTiming.drawn : CatTiming.squishy
         let host = NSHostingView(rootView: CatFlashView(start: Date(), edge: CatEdge.allCases.randomElement()!,
                                                         along: Double.random(in: 0.15...0.85), model: model,
@@ -565,6 +568,15 @@ private struct Cat3DView: NSViewRepresentable {
         view.antialiasingMode = .multisampling4X
         view.rendersContinuously = true
 
+        let (scene, cameraNode) = Self.makeScene(prototype: prototype, size: size, coordinator: context.coordinator)
+        view.scene = scene
+        view.pointOfView = cameraNode
+        apply(pose, context.coordinator)
+        return view
+    }
+
+    /// The scene: camera, lights and this cat's own copy of the model. Also used for the Settings thumbnail.
+    static func makeScene(prototype: SCNNode, size: CGSize, coordinator: Coordinator) -> (SCNScene, SCNNode) {
         let scene = SCNScene()
         let camera = SCNCamera()
         let fov = 18.0
@@ -610,13 +622,13 @@ private struct Cat3DView: NSViewRepresentable {
         cat.enumerateHierarchy { node, _ in
             guard let g = node.geometry?.copy() as? SCNGeometry else { return }
             node.geometry = g
-            context.coordinator.geometries.append(g)
+            coordinator.geometries.append(g)
             if let shared = node.morpher {
                 let m = SCNMorpher()
                 m.calculationMode = shared.calculationMode
                 m.targets = shared.targets
                 node.morpher = m
-                context.coordinator.morphers.append(m)
+                coordinator.morphers.append(m)
             }
         }
         // The drawn cat's bottom centre is at (120, 210) in its design space; the canvas centre is the origin.
@@ -626,10 +638,7 @@ private struct Cat3DView: NSViewRepresentable {
         cat.eulerAngles = SCNVector3(-0.12, 0, 0)
         scene.rootNode.addChildNode(cat)
 
-        view.scene = scene
-        view.pointOfView = cameraNode
-        apply(pose, context.coordinator)
-        return view
+        return (scene, cameraNode)
     }
 
     func updateNSView(_ view: SCNView, context: Context) {
@@ -646,4 +655,110 @@ private struct Cat3DView: NSViewRepresentable {
             for (k, w) in weights where k < morpher.targets.count { morpher.setWeight(CGFloat(w), forTargetAt: k) }
         }
     }
+}
+
+// MARK: - Settings: choosing a cat
+
+/// The choices in Settings' cat picker. "None" is the `catPhotographer` switch being off.
+enum CatChoice: String, CaseIterable, Identifiable {
+    case none, drawn, squishy
+    var id: Self { self }
+
+    @MainActor static var available: [CatChoice] { CatModel.isAvailable ? allCases : [.none, .drawn] }
+
+    var name: String {
+        switch self {
+        case .none: "No Cat"
+        case .drawn: "Classic"
+        case .squishy: "Squishy"
+        }
+    }
+    var blurb: String {
+        switch self {
+        case .none: "Just the shutter"
+        case .drawn: "The hand-drawn original"
+        case .squishy: "3D scan, by Atli"
+        }
+    }
+    var style: CatStyle? {
+        switch self {
+        case .none: nil
+        case .drawn: .drawn
+        case .squishy: .model3D
+        }
+    }
+}
+
+/// A cat peeking up from the bottom of a small stage, as it does from the screen edge.
+/// The drawn cat comes alive while `animating` (hover); the 3D cat is a still render.
+struct CatStagePreview: View {
+    let choice: CatChoice
+    let animating: Bool
+
+    /// The part of the padded cat canvas the stage shows: the cat plus a little room, its base on the edge.
+    private static let crop = CGRect(x: CatCanvas.pad - 60, y: CatCanvas.pad - 75,
+                                     width: CatCanvas.width + 120, height: CatCanvas.height + 75)
+    private static var canvasSize: CGSize {
+        CGSize(width: CatCanvas.width + 2 * CatCanvas.pad, height: CatCanvas.height + 2 * CatCanvas.pad)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let scale = min(geo.size.width / Self.crop.width, geo.size.height / Self.crop.height)
+            Group {
+                switch choice {
+                case .none:
+                    EmptyView()
+                case .drawn:
+                    if animating {
+                        TimelineView(.animation) { tl in
+                            // Loop the whole pop-up, flash and all, with a short pause hidden below the edge.
+                            let t = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2.2)
+                            cropped(CatCanvas(pose: CatPose(t: t)))
+                        }
+                    } else {
+                        cropped(CatCanvas(pose: CatPose(t: 0.5)))
+                    }
+                case .squishy:
+                    if let image = CatSnapshot.squishy {
+                        cropped(Image(nsImage: image).resizable())
+                    } else {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+            }
+            .scaleEffect(scale, anchor: .topLeading)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+            .offset(x: (geo.size.width - Self.crop.width * scale) / 2,
+                    y: geo.size.height - Self.crop.height * scale)
+        }
+        .clipped()
+    }
+
+    /// Lays a full padded canvas out so that `crop` sits at the origin, `crop`-sized.
+    private func cropped(_ content: some View) -> some View {
+        content
+            .frame(width: Self.canvasSize.width, height: Self.canvasSize.height)
+            .offset(x: -Self.crop.minX, y: -Self.crop.minY)
+            .frame(width: Self.crop.width, height: Self.crop.height, alignment: .topLeading)
+            .clipped()
+    }
+}
+
+/// A still of the 3D cat at rest, rendered once off screen for the Settings picker.
+@MainActor
+enum CatSnapshot {
+    static let squishy: NSImage? = {
+        guard let prototype = CatModel.prototype else { return nil }
+        let size = CGSize(width: CatCanvas.width + 2 * CatCanvas.pad, height: CatCanvas.height + 2 * CatCanvas.pad)
+        let (scene, camera) = Cat3DView.makeScene(prototype: prototype, size: size, coordinator: Cat3DView.Coordinator())
+        scene.background.contents = NSColor.clear
+        let renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice(), options: nil)
+        renderer.scene = scene
+        renderer.pointOfView = camera
+        let image = renderer.snapshot(atTime: 0, with: CGSize(width: size.width * 2, height: size.height * 2),
+                                      antialiasingMode: .multisampling4X)
+        image.size = size
+        return image
+    }()
 }

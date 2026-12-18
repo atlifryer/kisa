@@ -79,15 +79,22 @@ struct SettingsView: View {
                 Toggle("Copy to clipboard", isOn: $copyToClipboard)
                 Toggle("Save to folder", isOn: $saveAfterCapture)
                 Toggle("Play sound", isOn: $playSound)
-                Toggle("Cat photographer 📸", isOn: $catPhotographer)
-                if CatModel.isAvailable {
-                    Picker("Cat style", selection: $catStyle) {
-                        ForEach(CatStyle.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .disabled(!catPhotographer)
-                }
                 Toggle("Keep capture history (\(HistoryStore.retentionDays) days)", isOn: $keepHistory)
+            }
+
+            Section {
+                HStack(spacing: 12) {
+                    ForEach(CatChoice.available) { choice in
+                        CatCard(choice: choice, selected: catChoice == choice) { pick(choice) }
+                    }
+                }
+                .padding(.vertical, 4)
+            } header: {
+                Text("Cat Photographer")
+            } footer: {
+                Text("Pops up and takes a photo after each screenshot. Never in the picture. Click a cat to see it.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Section("Recording") {
@@ -124,7 +131,19 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 540, height: 760)
+        .frame(width: 540, height: 800)
+    }
+
+    private var catChoice: CatChoice {
+        guard catPhotographer else { return .none }
+        return catStyle == .model3D && CatModel.isAvailable ? .squishy : .drawn
+    }
+
+    private func pick(_ choice: CatChoice) {
+        catPhotographer = choice != .none
+        if let style = choice.style { catStyle = style }
+        // Show it off: the chosen cat pops up and takes a picture.
+        if let style = choice.style { CatPhotographer.play(style: style, onFlash: Output.playShutter) }
     }
 
     private func chooseFolder() {
@@ -169,5 +188,66 @@ struct ShortcutRecorder: View {
             .opacity(store.combo(action) == action.defaultCombo ? 0 : 1)
             .disabled(store.combo(action) == action.defaultCombo)
         }
+    }
+}
+
+/// One cat in the picker: a little stage with the cat peeking up, its name, and a selection ring.
+private struct CatCard: View {
+    let choice: CatChoice
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(LinearGradient(colors: [Color(red: 0.36, green: 0.42, blue: 0.95),
+                                                      Color(red: 0.58, green: 0.36, blue: 0.86)],
+                                             startPoint: .top, endPoint: .bottom))
+                        .opacity(choice == .none ? 0.35 : 1)
+                    if choice == .none {
+                        Image(systemName: "moon.zzz.fill")
+                            .font(.system(size: 30))
+                            .foregroundStyle(.white.opacity(0.85))
+                    } else {
+                        CatStagePreview(choice: choice, animating: hovering)
+                            .padding(.top, 6)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .frame(height: 104)
+
+                Text(choice.name)
+                    .font(.headline)
+                Text(choice.blurb)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(selected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(hovering ? 0.06 : 0.03)))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(selected ? Color.accentColor : Color.primary.opacity(0.12), lineWidth: selected ? 2.5 : 1))
+            .overlay(alignment: .topTrailing) {
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 18))
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, Color.accentColor)
+                        .padding(5)
+                }
+            }
+            .scaleEffect(hovering ? 1.03 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: hovering)
+            .contentShape(RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityLabel("\(choice.name) cat")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

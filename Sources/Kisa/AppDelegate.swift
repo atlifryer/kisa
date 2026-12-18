@@ -23,6 +23,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// Opening Kisa again (e.g. double-clicking it in Applications) while it runs shows Settings,
+    /// since a menu-bar app has no window of its own to bring forward.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { showSettings() }
+        return false
+    }
+
     // MARK: Menu bar
 
     private func setupStatusItem() {
