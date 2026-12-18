@@ -59,6 +59,7 @@ To test the alert, launch an older-looking build: `open build/Kisa.app --args -K
 | ⌃⇧5 | Scrolling capture (press again to finish) |
 | ⌃⇧6 | Start / stop screen recording (.mov); clicks show as circles (turn off in Settings → Recording) |
 | ⌃⇧7 | Measure |
+| ⌃⇧E | Edit last capture (the newest thumbnail, or the newest screenshot in the history) |
 | ⌃⇧H | Capture history |
 
 These are the defaults. Change them in **Settings…** (⌘, from the menu): click a shortcut and press new keys,
@@ -78,6 +79,8 @@ While selecting: **⇧** square selection · **Space** switch between an area an
 While measuring: hover shows distances to the nearest edges · drag for a ruler (⇧ snaps) · click copies `W × H`.
 
 After a capture a thumbnail appears bottom-left: hover for **Copy / Save / Edit / Close**, or drag it into any app.
+Kisa never takes focus from the app you're in; press **Edit Last Capture** (⌃⇧E) to open the newest one in the
+editor without reaching for the mouse. ⌘W closes the editor, and focus goes back to where you were.
 
 ## Capture history
 

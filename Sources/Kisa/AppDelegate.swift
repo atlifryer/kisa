@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         AppDelegate.shared = self
         LegacyMigration.run() // before anything reads settings or history
         setupStatusItem()
+        setupMainMenu()
         registerHotKeys()
         _ = HistoryStore.shared // loads the index and prunes entries older than 30 days
         ScreenRecorder.shared.onStateChange = { [weak self] in self?.updateStatusItem() }
@@ -31,6 +32,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     // MARK: Menu bar
+
+    /// Kisa is a menu-bar app, so this menu is never shown, but its key equivalents still work in Kisa's
+    /// windows (editor, history, settings): ⌘W closes, ⌘M minimises, and text fields get the usual
+    /// cut, copy, paste and select all.
+    private func setupMainMenu() {
+        let main = NSMenu()
+        func submenu(_ title: String, _ items: [(String, Selector, String)]) {
+            let menu = NSMenu(title: title)
+            for (name, action, key) in items { menu.addItem(withTitle: name, action: action, keyEquivalent: key) }
+            let holder = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            holder.submenu = menu
+            main.addItem(holder)
+        }
+        submenu("Kisa", [])
+        submenu("Edit", [
+            ("Cut", #selector(NSText.cut(_:)), "x"),
+            ("Copy", #selector(NSText.copy(_:)), "c"),
+            ("Paste", #selector(NSText.paste(_:)), "v"),
+            ("Select All", #selector(NSText.selectAll(_:)), "a"),
+        ])
+        submenu("Window", [
+            ("Close Window", #selector(NSWindow.performClose(_:)), "w"),
+            ("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
+        ])
+        NSApp.mainMenu = main
+    }
 
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -67,6 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
              shortcut: .record, symbol: "record.circle")
         item("Measure", #selector(measure), shortcut: .measure, symbol: "ruler")
         menu.addItem(.separator())
+        item("Edit Last Capture", #selector(editLastCapture), shortcut: .editLast, symbol: "pencil.and.outline")
         item("Capture History…", #selector(showHistory), shortcut: .history, symbol: "clock.arrow.circlepath")
         item("Open Image in Editor…", #selector(openInEditor), symbol: "pencil.and.outline")
         menu.addItem(.separator())
@@ -115,6 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .scrollingCapture: { [weak self] in self?.scrollingCapture() },
             .record: { [weak self] in self?.toggleRecording() },
             .measure: { [weak self] in self?.measure() },
+            .editLast: { [weak self] in self?.editLastCapture() },
             .history: { [weak self] in self?.showHistory() },
         ]
         store.apply()
@@ -256,6 +285,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Settings actions
 
     @objc private func openInEditor() { EditorWindowController.openFile() }
+
+    /// Opens the newest screenshot in the editor: the newest thumbnail if one is still showing, otherwise
+    /// the newest screenshot in the history. Nothing takes focus until this is used.
+    @objc func editLastCapture() {
+        if QuickAccessManager.shared.editNewest() { return }
+        let store = HistoryStore.shared
+        if let entry = store.entries.last(where: { $0.kind == .screenshot }), let capture = store.loadCapture(entry) {
+            EditorWindowController.open(capture)
+        } else {
+            NSSound.beep()
+        }
+    }
     @objc func showHistory() { HistoryWindowController.toggle() }
     @objc func showSettings() { SettingsWindowController.show() }
     @objc private func checkForUpdates() { Task { await UpdateChecker.shared.check(userInitiated: true) } }

@@ -2,7 +2,7 @@ import AppKit
 import Carbon.HIToolbox
 
 enum HotKeyAction: String, CaseIterable, Identifiable {
-    case captureArea, repeatArea, captureWindow, captureFullscreen, scrollingCapture, record, measure, history
+    case captureArea, repeatArea, captureWindow, captureFullscreen, scrollingCapture, record, measure, editLast, history
     var id: String { rawValue }
 
     var title: String {
@@ -14,6 +14,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .scrollingCapture: "Scrolling Capture"
         case .record: "Record Screen"
         case .measure: "Measure"
+        case .editLast: "Edit Last Capture"
         case .history: "Capture History"
         }
     }
@@ -27,6 +28,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .scrollingCapture: "arrow.down.doc"
         case .record: "record.circle"
         case .measure: "ruler"
+        case .editLast: "pencil.and.outline"
         case .history: "clock.arrow.circlepath"
         }
     }
@@ -41,6 +43,7 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         case .scrollingCapture: return KeyCombo(keyCode: kVK_ANSI_5, modifiers: m)
         case .record: return KeyCombo(keyCode: kVK_ANSI_6, modifiers: m)
         case .measure: return KeyCombo(keyCode: kVK_ANSI_7, modifiers: m)
+        case .editLast: return KeyCombo(keyCode: kVK_ANSI_E, modifiers: m)
         case .history: return KeyCombo(keyCode: kVK_ANSI_H, modifiers: m)
         }
     }

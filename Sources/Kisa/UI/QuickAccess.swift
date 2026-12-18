@@ -27,6 +27,13 @@ final class QuickAccessManager {
         }
     }
 
+    /// Opens the newest screenshot thumbnail in the editor and dismisses it. False if there's none.
+    func editNewest() -> Bool {
+        guard let p = panels.last(where: { if case .image = $0.item { true } else { false } }) else { return false }
+        p.edit()
+        return true
+    }
+
     func close(_ p: QuickAccessPanel) {
         panels.removeAll { $0 === p }
         NSAnimationContext.runAnimationGroup({ ctx in
@@ -149,7 +156,7 @@ final class QuickAccessPanel: NSPanel {
         dismiss()
     }
 
-    private func edit() {
+    func edit() {
         switch item {
         case let .image(c): EditorWindowController.open(c)
         case let .video(url): NSWorkspace.shared.open(url)

@@ -52,6 +52,12 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         EditorWindowController.openEditors.remove(self)
+        // With no other Kisa window left, hand focus back to the app you were in before the editor.
+        let closing = window
+        DispatchQueue.main.async {
+            let others = NSApp.windows.contains { $0 !== closing && $0.isVisible && $0.styleMask.contains(.titled) }
+            if !others { NSApp.hide(nil) }
+        }
     }
 }
 
