@@ -63,10 +63,13 @@ These are the defaults. Change them in **Settings…** (⌘, from the menu): cli
 Esc cancels, ⌫ clears. macOS ignores global shortcuts that only use ⌥/⇧, so a shortcut needs ⌘ or ⌃
 (bare F-keys work too). Settings also holds the after-capture options, the save folder and the
 **cat photographer**: a cat pops up and takes a flash photo after each screenshot (purely decorative;
-it runs after the capture and is never in the image; off with Reduce Motion). When `Resources/Cat.usdz`
-is present the cat can also be 3D: it pops up, turns a little and squishes when the flash fires. Pick
-**Drawn** or **3D** under the toggle. Any USDZ works (scale and origin are normalised); it should be
-Y-up and face +Z, which is what an iPhone Object Capture scan gives.
+it runs after the capture and is never in the image; off with Reduce Motion). With `Resources/Cat.usdz`
+the cat can also be 3D: a scan of a real squishy toy that pops up and, when the flash fires, gets
+crushed in an (invisible) hand and slowly puffs back into shape like memory foam. Pick **Drawn** or
+**3D** under the toggle. The crush is a soft-body simulation baked into `Resources/CatSquish.bin`;
+without that file the 3D cat just pops up. Any USDZ works (scale and origin are normalised); it should
+be Y-up and face +Z, which is what an iPhone Object Capture scan gives. See `Tools/Cat3D` to clean up a
+new scan and bake its squish.
 
 While selecting: **⇧** square selection · **M** toggle measure · **Esc** cancel.
 While measuring: hover shows distances to the nearest edges · drag for a ruler (⇧ snaps) · click copies `W × H`.

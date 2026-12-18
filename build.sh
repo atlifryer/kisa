@@ -30,6 +30,7 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # The 3D cat photographer (optional: without it Kisa uses the drawn cat).
 if [ -f Resources/Cat.usdz ]; then cp Resources/Cat.usdz "$APP/Contents/Resources/Cat.usdz"; fi
+if [ -f Resources/CatSquish.bin ]; then cp Resources/CatSquish.bin "$APP/Contents/Resources/CatSquish.bin"; fi
 
 # Prefer an explicit SIGN_IDENTITY, then a "Kisa Dev" / "Shutter Dev" certificate, else ad-hoc.
 IDENTITY="${SIGN_IDENTITY:-}"
