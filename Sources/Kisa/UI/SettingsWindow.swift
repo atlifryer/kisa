@@ -41,6 +41,7 @@ struct SettingsView: View {
     @AppStorage("catPhotographer") private var catPhotographer = true
     @AppStorage("showClicks") private var showClicks = true
     @AppStorage("checkForUpdates") private var checkForUpdates = true
+    @AppStorage("catStyle") private var catStyle = CatStyle.model3D
     @State private var folder = Prefs.saveDirectory
 
     var body: some View {
@@ -79,6 +80,13 @@ struct SettingsView: View {
                 Toggle("Save to folder", isOn: $saveAfterCapture)
                 Toggle("Play sound", isOn: $playSound)
                 Toggle("Cat photographer 📸", isOn: $catPhotographer)
+                if CatModel.isAvailable {
+                    Picker("Cat style", selection: $catStyle) {
+                        ForEach(CatStyle.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(!catPhotographer)
+                }
                 Toggle("Keep capture history (\(HistoryStore.retentionDays) days)", isOn: $keepHistory)
             }
 

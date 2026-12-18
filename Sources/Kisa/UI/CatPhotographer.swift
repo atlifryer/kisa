@@ -1,5 +1,20 @@
 import AppKit
+import SceneKit
 import SwiftUI
+
+/// Which cat pops up: the drawn one, or the 3D model bundled as `Cat.usdz` (see `CatModel`).
+enum CatStyle: String, CaseIterable, Identifiable {
+    case drawn
+    case model3D = "3d"
+
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .drawn: "Drawn"
+        case .model3D: "3D"
+        }
+    }
+}
 
 /// Just for fun: after a screenshot, a cat pops up from the bottom of the screen and takes
 /// a flash photo. It runs after the capture is already done, in a click-through window that
@@ -27,8 +42,9 @@ enum CatPhotographer {
         w.level = .screenSaver
         w.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         // Pop in from a random edge, somewhere away from the corners.
+        let model = Prefs.catStyle == .model3D ? CatModel.prototype : nil
         let host = NSHostingView(rootView: CatFlashView(start: Date(), edge: CatEdge.allCases.randomElement()!,
-                                                        along: Double.random(in: 0.15...0.85)))
+                                                        along: Double.random(in: 0.15...0.85), model: model))
         host.frame = CGRect(origin: .zero, size: screen.frame.size)
         w.contentView = host
         w.orderFrontRegardless()
@@ -52,6 +68,8 @@ private struct CatPose {
     var flash: Double    // 0...1
     var eyeOpen: Bool
     var recoil: Double
+    var squish: Double   // damped wobble after the flash: > 0 squashes the 3D cat, < 0 stretches it
+    var turn: Double     // gentle side-to-side turn of the 3D cat, in radians
 
     init(t: Double) {
         let rise = 0.38, sinkStart = 1.35, sinkLen = 0.35
@@ -67,6 +85,8 @@ private struct CatPose {
         flash = since >= 0 ? exp(-since * 8) : 0
         eyeOpen = since > 0.15
         recoil = since >= 0 ? exp(-since * 14) : 0
+        squish = since >= 0 ? exp(-since * 5) * cos(since * 22) : 0
+        turn = 0.35 * sin(t * 2.4)
     }
 
     private static func easeOutBack(_ x: Double) -> Double {
@@ -102,6 +122,7 @@ private struct CatFlashView: View {
     let start: Date
     let edge: CatEdge
     let along: Double
+    let model: SCNNode?
 
     var body: some View {
         GeometryReader { geo in
@@ -112,7 +133,20 @@ private struct CatFlashView: View {
                 let w = CatCanvas.width + 2 * pad, h = CatCanvas.height + 2 * pad
                 ZStack {
                     Color.white.opacity(0.38 * pose.flash)
-                    CatCanvas(pose: pose)
+                    Group {
+                        if let model {
+                            ZStack {
+                                Cat3DView(prototype: model, pose: pose)
+                                Canvas { ctx, _ in
+                                    ctx.translateBy(x: pad, y: pad)
+                                    // Just above the cat's head.
+                                    drawFlashBurst(in: &ctx, at: CGPoint(x: 120, y: 10), flash: pose.flash)
+                                }
+                            }
+                        } else {
+                            CatCanvas(pose: pose)
+                        }
+                    }
                         .frame(width: w, height: h)
                         // Slide along the cat's own "down", then turn it to face the chosen edge
                         // around the bottom-centre of the cat, which sits exactly on the edge.
@@ -246,28 +280,129 @@ private struct CatCanvas: View {
             }
 
             // Flash burst
-            if pose.flash > 0.01 {
-                let center = CGPoint(x: flashRect.midX, y: flashRect.midY - 4 * pose.recoil)
-                // Soft glow that fades to fully transparent well inside the padded canvas.
-                let r = 70 + 170 * (1 - pose.flash)
-                let glow = Gradient(stops: [
-                    .init(color: .white.opacity(pose.flash), location: 0),
-                    .init(color: .white.opacity(0.55 * pose.flash), location: 0.25),
-                    .init(color: .white.opacity(0.15 * pose.flash), location: 0.6),
-                    .init(color: .white.opacity(0), location: 1),
-                ])
-                ctx.fill(Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)),
-                         with: .radialGradient(glow, center: center, startRadius: 0, endRadius: r))
-                var rays = Path()
-                for i in 0..<10 {
-                    let a = Double(i) / 10 * 2 * .pi
-                    let r0 = 16 + 20 * (1 - pose.flash), r1 = r0 + 26 * pose.flash + 8
-                    rays.move(to: CGPoint(x: center.x + cos(a) * r0, y: center.y + sin(a) * r0))
-                    rays.addLine(to: CGPoint(x: center.x + cos(a) * r1, y: center.y + sin(a) * r1))
-                }
-                ctx.stroke(rays, with: .color(Color(red: 1, green: 0.95, blue: 0.6).opacity(pose.flash)),
-                           style: StrokeStyle(lineWidth: 3, lineCap: .round))
-            }
+            drawFlashBurst(in: &ctx, at: CGPoint(x: flashRect.midX, y: flashRect.midY - 4 * pose.recoil), flash: pose.flash)
         }
+    }
+}
+
+/// The flash: a soft glow plus short rays around `center`, in the padded canvas's design space.
+private func drawFlashBurst(in ctx: inout GraphicsContext, at center: CGPoint, flash: Double) {
+    guard flash > 0.01 else { return }
+    // Soft glow that fades to fully transparent well inside the padded canvas.
+    let r = 70 + 170 * (1 - flash)
+    let glow = Gradient(stops: [
+        .init(color: .white.opacity(flash), location: 0),
+        .init(color: .white.opacity(0.55 * flash), location: 0.25),
+        .init(color: .white.opacity(0.15 * flash), location: 0.6),
+        .init(color: .white.opacity(0), location: 1),
+    ])
+    ctx.fill(Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)),
+             with: .radialGradient(glow, center: center, startRadius: 0, endRadius: r))
+    var rays = Path()
+    for i in 0..<10 {
+        let a = Double(i) / 10 * 2 * .pi
+        let r0 = 16 + 20 * (1 - flash), r1 = r0 + 26 * flash + 8
+        rays.move(to: CGPoint(x: center.x + cos(a) * r0, y: center.y + sin(a) * r0))
+        rays.addLine(to: CGPoint(x: center.x + cos(a) * r1, y: center.y + sin(a) * r1))
+    }
+    ctx.stroke(rays, with: .color(Color(red: 1, green: 0.95, blue: 0.6).opacity(flash)),
+               style: StrokeStyle(lineWidth: 3, lineCap: .round))
+}
+
+/// The 3D cat: `Cat.usdz` in the app's Resources, e.g. a phone scan of a real (squishy) cat.
+/// Any scale and origin works; the model is normalised to stand on y = 0 and fit the drawn cat's box.
+/// It should be Y-up and face +Z (towards the viewer), which is what Object Capture scans give.
+@MainActor
+enum CatModel {
+    static let url = Bundle.main.url(forResource: "Cat", withExtension: "usdz")
+    static var isAvailable: Bool { url != nil }
+
+    /// Loaded once. Wrapped in a pivot at the cat's bottom centre, so scaling squashes it into the edge.
+    static let prototype: SCNNode? = {
+        guard let url, let scene = try? SCNScene(url: url) else { return nil }
+        // Keep the scene's own hierarchy (flattening drops the meshes of some USDZ files) and measure all of it.
+        let cat = SCNNode()
+        for child in scene.rootNode.childNodes { cat.addChildNode(child) }
+        let (lo, hi) = cat.boundingBox
+        let size = SCNVector3(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z)
+        guard size.x > 0, size.y > 0 else { return nil }
+        // Fit within roughly the drawn cat's 240 × 210 box (scene units are points, see Cat3DView).
+        let s = min(210 / size.x, 200 / size.y)
+        cat.scale = SCNVector3(s, s, s)
+        cat.position = SCNVector3(-(lo.x + size.x / 2) * s, -lo.y * s, -(lo.z + size.z / 2) * s)
+        let pivot = SCNNode()
+        pivot.addChildNode(cat)
+        return pivot
+    }()
+}
+
+/// Renders the 3D cat into the same padded canvas as `CatCanvas`, with an orthographic camera where
+/// one scene unit is one point, so the cat's bottom centre lands where the drawn cat's does.
+private struct Cat3DView: NSViewRepresentable {
+    let prototype: SCNNode
+    let pose: CatPose
+
+    final class Coordinator {
+        var cat: SCNNode?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> SCNView {
+        let size = CGSize(width: CatCanvas.width + 2 * CatCanvas.pad, height: CatCanvas.height + 2 * CatCanvas.pad)
+        let view = SCNView(frame: CGRect(origin: .zero, size: size))
+        view.backgroundColor = .clear
+        view.antialiasingMode = .multisampling4X
+        view.rendersContinuously = true
+
+        let scene = SCNScene()
+        let camera = SCNCamera()
+        camera.usesOrthographicProjection = true
+        camera.orthographicScale = Double(size.height / 2)
+        camera.zNear = 1
+        camera.zFar = 4000
+        let cameraNode = SCNNode()
+        cameraNode.camera = camera
+        cameraNode.position = SCNVector3(0, 0, 2000)
+        scene.rootNode.addChildNode(cameraNode)
+
+        let ambient = SCNLight()
+        ambient.type = .ambient
+        ambient.intensity = 500
+        let ambientNode = SCNNode()
+        ambientNode.light = ambient
+        scene.rootNode.addChildNode(ambientNode)
+
+        let key = SCNLight()
+        key.type = .directional
+        key.intensity = 900
+        let keyNode = SCNNode()
+        keyNode.light = key
+        keyNode.eulerAngles = SCNVector3(-0.6, -0.5, 0) // from above, front-left
+        scene.rootNode.addChildNode(keyNode)
+
+        let cat = prototype.clone()
+        // The drawn cat's bottom centre is at (120, 210) in its design space; the canvas centre is the origin.
+        // The 3D cat sits 15 points lower, so it looks like it is peeking over the edge.
+        cat.position = SCNVector3(0, -(CatCanvas.height / 2) - 15, 0)
+        scene.rootNode.addChildNode(cat)
+        context.coordinator.cat = cat
+
+        view.scene = scene
+        view.pointOfView = cameraNode
+        apply(pose, to: cat)
+        return view
+    }
+
+    func updateNSView(_ view: SCNView, context: Context) {
+        if let cat = context.coordinator.cat { apply(pose, to: cat) }
+    }
+
+    private func apply(_ pose: CatPose, to cat: SCNNode) {
+        // Squash and stretch about the bottom, keeping the volume roughly constant.
+        let y = 1 - 0.22 * pose.squish
+        let xz = 1 / sqrt(y)
+        cat.scale = SCNVector3(xz, y, xz)
+        cat.eulerAngles = SCNVector3(0, pose.turn, 0)
     }
 }

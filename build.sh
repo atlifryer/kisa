@@ -28,6 +28,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Kisa"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# The 3D cat photographer (optional: without it Kisa uses the drawn cat).
+if [ -f Resources/Cat.usdz ]; then cp Resources/Cat.usdz "$APP/Contents/Resources/Cat.usdz"; fi
 
 # Prefer an explicit SIGN_IDENTITY, then a "Kisa Dev" / "Shutter Dev" certificate, else ad-hoc.
 IDENTITY="${SIGN_IDENTITY:-}"
