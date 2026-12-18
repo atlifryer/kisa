@@ -40,6 +40,7 @@ struct SettingsView: View {
     @AppStorage("keepHistory") private var keepHistory = true
     @AppStorage("catPhotographer") private var catPhotographer = true
     @AppStorage("showClicks") private var showClicks = true
+    @AppStorage("checkForUpdates") private var checkForUpdates = true
     @State private var folder = Prefs.saveDirectory
 
     var body: some View {
@@ -100,9 +101,22 @@ struct SettingsView: View {
                     Button("Choose…") { chooseFolder() }
                 }
             }
+
+            Section("Updates") {
+                Toggle(isOn: $checkForUpdates) {
+                    Text("Check for updates automatically")
+                    Text("Once a day, from Kisa’s GitHub releases.")
+                }
+                HStack {
+                    Text("Version \(UpdateChecker.currentVersion)")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Check Now") { Task { await UpdateChecker.shared.check(userInitiated: true) } }
+                }
+            }
         }
         .formStyle(.grouped)
-        .frame(width: 540, height: 700)
+        .frame(width: 540, height: 760)
     }
 
     private func chooseFolder() {

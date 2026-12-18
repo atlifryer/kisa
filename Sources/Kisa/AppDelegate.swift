@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         registerHotKeys()
         _ = HistoryStore.shared // loads the index and prunes entries older than 30 days
         ScreenRecorder.shared.onStateChange = { [weak self] in self?.updateStatusItem() }
+        UpdateChecker.shared.start()
         if !ScreenCapture.hasPermission {
             // Triggers the system prompt (or lists the app in System Settings).
             CGRequestScreenCaptureAccess()
@@ -46,6 +47,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(i)
             return i
         }
+        if let update = UpdateChecker.shared.available {
+            item("Update Available: Kisa \(update.version)…", #selector(showUpdate), symbol: "arrow.down.circle.fill")
+            menu.addItem(.separator())
+        }
         item("Capture Area", #selector(captureArea), shortcut: .captureArea, symbol: "rectangle.dashed")
         item("Capture Fullscreen", #selector(captureFullscreen), shortcut: .captureFullscreen, symbol: "display")
         item("Scrolling Capture", #selector(scrollingCapture), shortcut: .scrollingCapture, symbol: "arrow.down.doc")
@@ -59,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let settings = item("Settings…", #selector(showSettings), symbol: "gearshape")
         settings.keyEquivalent = ","
         settings.keyEquivalentModifierMask = .command
+        item("Check for Updates…", #selector(checkForUpdates))
         let quit = item("Quit Kisa", #selector(quit))
         quit.keyEquivalent = "q"
         quit.keyEquivalentModifierMask = .command
@@ -205,6 +211,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openInEditor() { EditorWindowController.openFile() }
     @objc func showHistory() { HistoryWindowController.show() }
     @objc func showSettings() { SettingsWindowController.show() }
+    @objc private func checkForUpdates() { Task { await UpdateChecker.shared.check(userInitiated: true) } }
+    @objc private func showUpdate() {
+        if let update = UpdateChecker.shared.available { UpdateChecker.shared.present(update) }
+    }
 
     @objc private func quit() { NSApp.terminate(nil) }
 }

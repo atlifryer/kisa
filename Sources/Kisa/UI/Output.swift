@@ -29,6 +29,10 @@ enum Prefs {
         get { d.object(forKey: "keepHistory") as? Bool ?? true }
         set { d.set(newValue, forKey: "keepHistory") }
     }
+    static var checkForUpdates: Bool {
+        get { d.object(forKey: "checkForUpdates") as? Bool ?? true }
+        set { d.set(newValue, forKey: "checkForUpdates") }
+    }
     static var showClicks: Bool {
         get { d.object(forKey: "showClicks") as? Bool ?? true }
         set { d.set(newValue, forKey: "showClicks") }

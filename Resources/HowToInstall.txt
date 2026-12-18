@@ -26,3 +26,7 @@ SHORTCUTS (change them in the menu → Settings…)
 After each capture a thumbnail appears in the corner: hover it to copy, save or edit,
 or drag it straight into another app. And yes, the cat is supposed to be there. 🐱📸
 (Turn it off in Settings if you must.)
+
+UPDATES
+Kisa checks for new versions once a day. When one is out it asks you, and
+"Install and Relaunch" updates it in place. Keep Kisa in Applications for that to work.

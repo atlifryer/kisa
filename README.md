@@ -30,6 +30,24 @@ self-signed, not notarized, so the recipient opens it once via System Settings â
 their permissions. Kisa was called Shutter before; on first launch it moves over Shutter's settings,
 shortcuts and history.
 
+### Releasing an update
+
+Kisa checks `github.com/ofurtumi/kisa` releases once a day (and via **Check for Updatesâ€¦** in the menu).
+When the latest release is newer than the running version, it shows an alert with the release's
+"What's new" section. **Install and Relaunch** downloads the release's `Kisa-*.zip`, checks the app
+inside is signed by the same certificate as the installed copy, swaps it in and reopens Kisa, so
+permissions and settings carry over. If it can't (app not in a writable folder, run from Downloads,
+signature mismatch, ad-hoc signed build), it offers the release page instead.
+
+Always build releases with the same certificate (`Shutter Dev`): the updater refuses anything else.
+
+1. Bump `CFBundleShortVersionString` (and `CFBundleVersion`) in `Resources/Info.plist`.
+2. `./build.sh dist`
+3. Commit and push, then `gh release create vX.Y.Z dist/Kisa-X.Y.Z.zip --notes-file notes.md`.
+   Start the notes with a `## What's new` section; that part is shown in the alert.
+
+To test the alert, launch an older-looking build: `open build/Kisa.app --args -KisaPretendVersion 0.0.1`.
+
 ## Shortcuts
 
 | Shortcut | Action |

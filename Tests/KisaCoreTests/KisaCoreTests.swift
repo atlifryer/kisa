@@ -127,3 +127,30 @@ final class StitcherPerformanceTests: XCTestCase {
         XCTAssertEqual(s.height, (o - 237) + h)
     }
 }
+
+final class VersionTests: XCTestCase {
+    func testComparesNumerically() {
+        XCTAssertTrue(Version.isNewer("v0.1.2", than: "0.1.1"))
+        XCTAssertTrue(Version.isNewer("0.10.0", than: "0.9.9"))
+        XCTAssertTrue(Version.isNewer("1.0", than: "0.99.99"))
+        XCTAssertTrue(Version.isNewer("0.1.1.1", than: "0.1.1"))
+        XCTAssertFalse(Version.isNewer("v0.1.1", than: "0.1.1"))
+        XCTAssertFalse(Version.isNewer("0.1", than: "0.1.0"))
+        XCTAssertFalse(Version.isNewer("0.1.0", than: "0.1.1"))
+        XCTAssertFalse(Version.isNewer("garbage", than: "0.1.1"))
+        XCTAssertEqual(Version.parts("v1.2.3-beta"), [1, 2, 3])
+    }
+
+    func testSummarisesWhatsNew() {
+        let body = """
+        ## What's new
+        - **Show clicks**: circles where you click.
+        - Faster `stitching`.
+
+        ## Updating from 0.1.0
+        1. Quit Kisa.
+        """
+        XCTAssertEqual(Version.summary(ofNotes: body), "• Show clicks: circles where you click.\n• Faster stitching.")
+        XCTAssertEqual(Version.summary(ofNotes: "Just a fix.\n\n## Install\nstuff"), "Just a fix.")
+    }
+}
