@@ -41,6 +41,10 @@ enum Prefs {
         get { d.object(forKey: "catPhotographer") as? Bool ?? true }
         set { d.set(newValue, forKey: "catPhotographer") }
     }
+    static var catStyle: CatStyle {
+        get { d.string(forKey: "catStyle").flatMap(CatStyle.init(rawValue:)) ?? .model3D }
+        set { d.set(newValue.rawValue, forKey: "catStyle") }
+    }
     static var saveDirectory: URL {
         get {
             if let p = d.string(forKey: "saveDirectory") { return URL(fileURLWithPath: p, isDirectory: true) }
