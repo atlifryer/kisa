@@ -67,8 +67,8 @@ Esc cancels, ⌫ clears. macOS ignores global shortcuts that only use ⌥/⇧, s
 **cat photographer**: a cat pops up and takes a flash photo after each screenshot (purely decorative;
 it runs after the capture and is never in the image; off with Reduce Motion). With `Resources/Cat.usdz`
 the cat can also be 3D: a scan of a real squishy toy that pops up and, when the flash fires, gets
-crushed in an (invisible) hand and slowly puffs back into shape like memory foam. Pick **Drawn** or
-**3D** under the toggle. The crush is a soft-body simulation baked into `Resources/CatSquish.bin`;
+crushed in an (invisible) hand and slowly puffs back into shape like memory foam. Pick a cat in
+Settings → **Cat Photographer** (No Cat, Classic or Squishy); clicking a card shows it on screen. The crush is a soft-body simulation baked into `Resources/CatSquish.bin`;
 without that file the 3D cat just pops up. Any USDZ works (scale and origin are normalised); it should
 be Y-up and face +Z, which is what an iPhone Object Capture scan gives. See `Tools/Cat3D` to clean up a
 new scan and bake its squish.

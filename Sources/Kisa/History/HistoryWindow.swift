@@ -5,9 +5,10 @@ import SwiftUI
 final class HistoryWindowController: NSWindowController, NSWindowDelegate {
     private static var instance: HistoryWindowController?
 
-    /// The history shortcut and menu item: closes the window if it's open, otherwise opens it.
+    /// The history shortcut and menu item: closes the window if it's open and in front, otherwise opens it
+    /// (or brings it forward when it's hidden behind other apps' windows).
     static func toggle() {
-        if let window = instance?.window, window.isVisible, !window.isMiniaturized {
+        if let window = instance?.window, window.isVisible, !window.isMiniaturized, window.isKeyWindow, NSApp.isActive {
             window.performClose(nil)
         } else {
             show()
