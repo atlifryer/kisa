@@ -154,3 +154,26 @@ final class VersionTests: XCTestCase {
         XCTAssertEqual(Version.summary(ofNotes: "Just a fix.\n\n## Install\nstuff"), "Just a fix.")
     }
 }
+
+final class HalfTests: XCTestCase {
+    func testKnownValues() {
+        XCTAssertEqual(Half.float(fromBits: 0x0000), 0)
+        XCTAssertEqual(Half.float(fromBits: 0x3c00), 1)
+        XCTAssertEqual(Half.float(fromBits: 0xc000), -2)
+        XCTAssertEqual(Half.float(fromBits: 0x3555), 0.333251953125)
+        XCTAssertEqual(Half.float(fromBits: 0x7bff), 65504)
+        XCTAssertEqual(Half.float(fromBits: 0x0001), 0x1p-24)       // smallest subnormal
+        XCTAssertEqual(Half.float(fromBits: 0x7c00), .infinity)
+        XCTAssertTrue(Half.float(fromBits: 0x7e00).isNaN)
+    }
+
+    #if arch(arm64)
+    func testMatchesFloat16ForEveryValue() {
+        for bits in 0...UInt16.max {
+            let want = Float(Float16(bitPattern: bits)), got = Half.float(fromBits: bits)
+            if want.isNaN { XCTAssertTrue(got.isNaN, "\(bits)"); continue }
+            XCTAssertEqual(got.bitPattern, want.bitPattern, "bits \(bits)")
+        }
+    }
+    #endif
+}

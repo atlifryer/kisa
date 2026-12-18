@@ -18,9 +18,19 @@ MODE="${1:-}"
 ARCH_FLAGS=()
 [ "$MODE" = "dist" ] && ARCH_FLAGS=(--arch arm64 --arch x86_64)
 
-swift build -c release ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} 2>&1 | grep -E "error|warning: |Build complete" | grep -v deprecated || true
+# Stop on a failed build: otherwise an older binary left in .build would get packaged.
+LOG="$(mktemp)"
+if ! swift build -c release ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} >"$LOG" 2>&1; then
+    grep -E "error:" "$LOG" | cut -c1-300 | head -20
+    rm -f "$LOG"
+    echo "build failed"
+    exit 1
+fi
+grep -E "warning: " "$LOG" | grep -v deprecated | cut -c1-300 || true
+rm -f "$LOG"
+echo "Build complete"
 BIN="$(swift build -c release ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} --show-bin-path)/Kisa"
-[ -x "$BIN" ] || { echo "build failed"; exit 1; }
+[ -x "$BIN" ] || { echo "build failed: no binary at $BIN"; exit 1; }
 
 APP="build/Kisa.app"
 rm -rf "$APP"
@@ -54,6 +64,11 @@ run)
     ;;
 dist)
     VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resources/Info.plist)"
+    ARCHS="$(lipo -archs "$APP/Contents/MacOS/Kisa")"
+    if [[ "$ARCHS" != *arm64* || "$ARCHS" != *x86_64* ]]; then
+        echo "dist needs a universal binary (arm64 and x86_64), got: $ARCHS"
+        exit 1
+    fi
     mkdir -p dist
     ZIP="dist/Kisa-$VERSION.zip"
     STAGE="dist/Kisa"

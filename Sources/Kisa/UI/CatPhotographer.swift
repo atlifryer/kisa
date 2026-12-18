@@ -1,4 +1,5 @@
 import AppKit
+import KisaCore
 import Metal
 import SceneKit
 import SwiftUI
@@ -382,7 +383,7 @@ private struct CatSquish {
             }
             func i32() -> Int { Int(Int32(bitPattern: bits(UInt32.self))) }
             func f32() -> Float { Float(bitPattern: bits(UInt32.self)) }
-            func f16() -> Float { Float(Float16(bitPattern: bits(UInt16.self))) }
+            func f16() -> Float { Half.float(fromBits: bits(UInt16.self)) }
         }
         let r = Reader(d)
         let nx = r.i32(), ny = r.i32(), nz = r.i32()
