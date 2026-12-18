@@ -25,8 +25,13 @@ extension NSScreen {
 }
 
 enum CaptureError: LocalizedError {
-    case noDisplay
-    var errorDescription: String? { "Could not find the display to capture." }
+    case noDisplay, noWindow
+    var errorDescription: String? {
+        switch self {
+        case .noDisplay: "Could not find the display to capture."
+        case .noWindow: "Could not find the window to capture."
+        }
+    }
 }
 
 enum ScreenCapture {
@@ -65,6 +70,24 @@ enum ScreenCapture {
         let filter = try filter(for: screen, in: content)
         let cfg = configuration(for: screen, localRect: localRect)
         return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg)
+    }
+
+    /// One window on its own (even where other windows cover it), at its display's native resolution,
+    /// cut to its frame: no shadow, transparent rounded corners.
+    static func capture(windowID: CGWindowID) async throws -> Capture {
+        let content = try await content()
+        guard let window = content.windows.first(where: { $0.windowID == windowID }) else { throw CaptureError.noWindow }
+        let filter = SCContentFilter(desktopIndependentWindow: window)
+        let cfg = SCStreamConfiguration()
+        let scale = CGFloat(filter.pointPixelScale)
+        cfg.width = max(1, Int((filter.contentRect.width * scale).rounded()))
+        cfg.height = max(1, Int((filter.contentRect.height * scale).rounded()))
+        cfg.ignoreShadowsSingleWindow = true
+        cfg.backgroundColor = .clear
+        cfg.showsCursor = false
+        cfg.captureResolution = .best
+        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: cfg)
+        return Capture(image: image, scale: scale)
     }
 
     static var hasPermission: Bool { CGPreflightScreenCaptureAccess() }

@@ -52,6 +52,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(.separator())
         }
         item("Capture Area", #selector(captureArea), shortcut: .captureArea, symbol: "rectangle.dashed")
+        item("Repeat Last Area", #selector(repeatArea), shortcut: .repeatArea, symbol: "arrow.counterclockwise")
+        item("Capture Window", #selector(captureWindow), shortcut: .captureWindow, symbol: "macwindow")
         item("Capture Fullscreen", #selector(captureFullscreen), shortcut: .captureFullscreen, symbol: "display")
         item("Scrolling Capture", #selector(scrollingCapture), shortcut: .scrollingCapture, symbol: "arrow.down.doc")
         item(ScreenRecorder.shared.isRecording ? "Stop Recording" : "Record Screen", #selector(toggleRecording),
@@ -100,6 +102,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let store = ShortcutStore.shared
         store.handlers = [
             .captureArea: { [weak self] in self?.captureArea() },
+            .repeatArea: { [weak self] in self?.repeatArea() },
+            .captureWindow: { [weak self] in self?.captureWindow() },
             .captureFullscreen: { [weak self] in self?.captureFullscreen() },
             .scrollingCapture: { [weak self] in self?.scrollingCapture() },
             .record: { [weak self] in self?.toggleRecording() },
@@ -140,17 +144,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func captureArea() {
-        select(.screenshot) { [weak self] r in
-            guard let img = r.croppedImage else { return }
-            self?.deliver(Capture(image: img, scale: r.scale))
-        }
+        select(.screenshot) { [weak self] r in self?.deliverSelection(r) }
+    }
+
+    @objc func captureWindow() {
+        select(.window) { [weak self] r in self?.deliverSelection(r) }
     }
 
     @objc func measure() {
         // Measure mode; pressing M switches to capture, so a selection still produces a screenshot.
-        select(.measure) { [weak self] r in
-            guard let img = r.croppedImage else { return }
-            self?.deliver(Capture(image: img, scale: r.scale))
+        select(.measure) { [weak self] r in self?.deliverSelection(r) }
+    }
+
+    /// A picked window is captured on its own, even where other windows cover it; an area is cut from the
+    /// frozen screen.
+    private func deliverSelection(_ r: SelectionResult) {
+        guard let id = r.windowID else {
+            if let img = r.croppedImage { deliver(Capture(image: img, scale: r.scale)) }
+            return
+        }
+        Task {
+            do {
+                deliver(try await ScreenCapture.capture(windowID: id))
+            } catch {
+                // The window went away: fall back to what was under it on the frozen screen.
+                if let img = r.croppedImage { deliver(Capture(image: img, scale: r.scale)) }
+            }
+        }
+    }
+
+    /// Takes the last selected area again, straight away. Without one, it's a normal area capture.
+    @objc func repeatArea() {
+        guard !busy else { return }
+        guard let last = Prefs.lastArea,
+              let screen = NSScreen.screens.first(where: { $0.displayID == last.displayID }) else {
+            captureArea()
+            return
+        }
+        let rect = last.rect.intersection(CGRect(origin: .zero, size: screen.frame.size))
+        guard rect.width >= 2, rect.height >= 2 else { captureArea(); return }
+        Task {
+            do {
+                let content = try await ScreenCapture.content()
+                let img = try await ScreenCapture.capture(screen: screen, content: content, localRect: rect)
+                deliver(Capture(image: img, scale: CGFloat(img.width) / rect.width))
+            } catch {
+                ScreenCapture.showPermissionAlert(error)
+            }
         }
     }
 
@@ -209,7 +249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Settings actions
 
     @objc private func openInEditor() { EditorWindowController.openFile() }
-    @objc func showHistory() { HistoryWindowController.show() }
+    @objc func showHistory() { HistoryWindowController.toggle() }
     @objc func showSettings() { SettingsWindowController.show() }
     @objc private func checkForUpdates() { Task { await UpdateChecker.shared.check(userInitiated: true) } }
     @objc private func showUpdate() {

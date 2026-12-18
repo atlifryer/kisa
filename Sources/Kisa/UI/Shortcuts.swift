@@ -2,12 +2,14 @@ import AppKit
 import Carbon.HIToolbox
 
 enum HotKeyAction: String, CaseIterable, Identifiable {
-    case captureArea, captureFullscreen, scrollingCapture, record, measure, history
+    case captureArea, repeatArea, captureWindow, captureFullscreen, scrollingCapture, record, measure, history
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .captureArea: "Capture Area"
+        case .repeatArea: "Repeat Last Area"
+        case .captureWindow: "Capture Window"
         case .captureFullscreen: "Capture Fullscreen"
         case .scrollingCapture: "Scrolling Capture"
         case .record: "Record Screen"
@@ -19,6 +21,8 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .captureArea: "rectangle.dashed"
+        case .repeatArea: "arrow.counterclockwise"
+        case .captureWindow: "macwindow"
         case .captureFullscreen: "display"
         case .scrollingCapture: "arrow.down.doc"
         case .record: "record.circle"
@@ -31,6 +35,8 @@ enum HotKeyAction: String, CaseIterable, Identifiable {
         let m = controlKey | shiftKey
         switch self {
         case .captureArea: return KeyCombo(keyCode: kVK_ANSI_4, modifiers: m)
+        case .repeatArea: return KeyCombo(keyCode: kVK_ANSI_1, modifiers: m)
+        case .captureWindow: return KeyCombo(keyCode: kVK_ANSI_2, modifiers: m)
         case .captureFullscreen: return KeyCombo(keyCode: kVK_ANSI_3, modifiers: m)
         case .scrollingCapture: return KeyCombo(keyCode: kVK_ANSI_5, modifiers: m)
         case .record: return KeyCombo(keyCode: kVK_ANSI_6, modifiers: m)
