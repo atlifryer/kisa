@@ -19,7 +19,7 @@ SHORTCUTS (change them in the menu → Settings…)
   ⌃⇧4  Capture an area (drag; click for the whole screen; press M to measure)
   ⌃⇧3  Capture the whole screen
   ⌃⇧5  Scrolling capture (press again or click Done to finish)
-  ⌃⇧6  Start / stop screen recording
+  ⌃⇧6  Start / stop screen recording (clicks show as circles; Settings → Recording)
   ⌃⇧7  Measure things on screen
   ⌃⇧H  Capture history (last 30 days)
 

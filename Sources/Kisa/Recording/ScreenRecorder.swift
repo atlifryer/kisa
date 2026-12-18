@@ -15,16 +15,36 @@ final class ScreenRecorder: NSObject {
     private var recordingOutput: SCRecordingOutput?
     private var outputURL: URL?
     private var border: RegionBorderWindow?
+    private var clicks: ClickOverlay?
     private var finishContinuation: CheckedContinuation<Void, Never>?
     private let sampleQueue = DispatchQueue(label: "kisa.recorder.samples")
     private let sink = FrameSink()
 
     func start(screen: NSScreen, localRect: CGRect) async throws {
         guard !isRecording else { return }
-        let content = try await ScreenCapture.content()
-        let filter = try ScreenCapture.filter(for: screen, in: content)
-
         let isFull = localRect.size == screen.frame.size
+
+        // The click overlay must be on screen before we list windows, so the filter can let it in.
+        var clicks: ClickOverlay?
+        if Prefs.showClicks {
+            let overlay = ClickOverlay(globalRect: screen.globalRect(fromLocal: localRect), screen: screen)
+            overlay.start()
+            clicks = overlay
+        }
+        var started = false
+        defer { if !started { clicks?.stop() } }   // don't leave the overlay up if starting fails
+        var content = try await ScreenCapture.content()
+        if let overlay = clicks {
+            // The window server can take a moment to list a window that was just ordered in.
+            var tries = 0
+            while !content.windows.contains(where: { $0.windowID == CGWindowID(overlay.window.windowNumber) }), tries < 10 {
+                try? await Task.sleep(for: .milliseconds(50))
+                content = try await ScreenCapture.content()
+                tries += 1
+            }
+        }
+        let filter = try ScreenCapture.filter(for: screen, in: content, showing: clicks.map { [$0.window] } ?? [])
+
         let cfg = ScreenCapture.configuration(for: screen, localRect: isFull ? nil : localRect, showsCursor: true)
         // Encoders want even dimensions.
         cfg.width -= cfg.width % 2
@@ -45,12 +65,14 @@ final class ScreenRecorder: NSObject {
         let output = SCRecordingOutput(configuration: rc, delegate: self)
         try stream.addRecordingOutput(output)
         try await stream.startCapture()
+        started = true
 
         self.stream = stream
         self.recordingOutput = output
         self.outputURL = url
         self.isRecording = true
         self.startDate = Date()
+        self.clicks = clicks
 
         if !isFull {
             let b = RegionBorderWindow(globalRect: screen.globalRect(fromLocal: localRect), color: .systemRed, dashed: true)
@@ -65,6 +87,8 @@ final class ScreenRecorder: NSObject {
         isRecording = false
         border?.orderOut(nil)
         border = nil
+        clicks?.stop()
+        clicks = nil
         onStateChange?()
 
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in

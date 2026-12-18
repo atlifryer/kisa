@@ -37,7 +37,7 @@ shortcuts and history.
 | ⌃⇧4 | Capture area (screen freezes; drag, or click for the whole screen) |
 | ⌃⇧3 | Capture fullscreen (screen under the pointer) |
 | ⌃⇧5 | Scrolling capture (press again to finish) |
-| ⌃⇧6 | Start / stop screen recording (.mov) |
+| ⌃⇧6 | Start / stop screen recording (.mov); clicks show as circles (turn off in Settings → Recording) |
 | ⌃⇧7 | Measure |
 | ⌃⇧H | Capture history |
 
@@ -71,7 +71,7 @@ selection, arrow keys nudge, ⌘Z / ⇧⌘Z undo/redo, ⇧⌘C copy, ⌘S save. 
   detection), `EdgeScanner` (measuring), `PixelBuffer`.
 - `Sources/Kisa/Capture` – ScreenCaptureKit helpers and the frozen-screen selection/measure overlay.
 - `Sources/Kisa/Scrolling` – scrolling capture session + HUD.
-- `Sources/Kisa/Recording` – `SCStream` + `SCRecordingOutput` recorder.
+- `Sources/Kisa/Recording` – `SCStream` + `SCRecordingOutput` recorder, click overlay.
 - `Sources/Kisa/Editor` – annotation model, renderer, canvas and editor window.
 - `Sources/Kisa/History` – history store (30-day cleanup) and history window.
 - `Sources/Kisa/UI` – Quick Access thumbnails, hotkeys, output/prefs.

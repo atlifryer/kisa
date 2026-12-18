@@ -39,10 +39,13 @@ enum ScreenCapture {
     }
 
     /// A filter for the whole display that hides Kisa's own windows (overlays, thumbnails, HUDs).
-    static func filter(for screen: NSScreen, in content: SCShareableContent) throws -> SCContentFilter {
+    /// `showing` names Kisa windows that should appear anyway (e.g. the click overlay).
+    static func filter(for screen: NSScreen, in content: SCShareableContent, showing windows: [NSWindow] = []) throws -> SCContentFilter {
         guard let display = display(for: screen, in: content) else { throw CaptureError.noDisplay }
         let own = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
-        return SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
+        let ids = Set(windows.map { CGWindowID($0.windowNumber) })
+        let shown = content.windows.filter { ids.contains($0.windowID) }
+        return SCContentFilter(display: display, excludingApplications: own, exceptingWindows: shown)
     }
 
     /// Configuration capturing `localRect` (AppKit local coords) at native pixel resolution.

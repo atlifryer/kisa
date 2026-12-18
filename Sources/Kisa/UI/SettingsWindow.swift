@@ -39,6 +39,7 @@ struct SettingsView: View {
     @AppStorage("playSound") private var playSound = true
     @AppStorage("keepHistory") private var keepHistory = true
     @AppStorage("catPhotographer") private var catPhotographer = true
+    @AppStorage("showClicks") private var showClicks = true
     @State private var folder = Prefs.saveDirectory
 
     var body: some View {
@@ -80,6 +81,13 @@ struct SettingsView: View {
                 Toggle("Keep capture history (\(HistoryStore.retentionDays) days)", isOn: $keepHistory)
             }
 
+            Section("Recording") {
+                Toggle(isOn: $showClicks) {
+                    Text("Show clicks")
+                    Text("Draws a circle where you click, in the video and on screen.")
+                }
+            }
+
             Section("Save Folder") {
                 HStack {
                     Image(nsImage: NSWorkspace.shared.icon(forFile: folder.path))
@@ -94,7 +102,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 540, height: 640)
+        .frame(width: 540, height: 700)
     }
 
     private func chooseFolder() {
