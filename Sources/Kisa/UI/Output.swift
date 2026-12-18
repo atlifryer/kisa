@@ -37,6 +37,20 @@ enum Prefs {
         get { d.object(forKey: "showClicks") as? Bool ?? true }
         set { d.set(newValue, forKey: "showClicks") }
     }
+    /// The last area selected in the overlay, for Repeat Last Area: the display and the rect in that
+    /// screen's local coordinates (points, origin bottom-left).
+    static var lastArea: (displayID: CGDirectDisplayID, rect: CGRect)? {
+        get {
+            guard let v = d.dictionary(forKey: "lastArea"), let id = v["display"] as? Int,
+                  let r = v["rect"] as? [Double], r.count == 4 else { return nil }
+            return (CGDirectDisplayID(id), CGRect(x: r[0], y: r[1], width: r[2], height: r[3]))
+        }
+        set {
+            guard let newValue else { d.removeObject(forKey: "lastArea"); return }
+            let r = newValue.rect
+            d.set(["display": Int(newValue.displayID), "rect": [r.minX, r.minY, r.width, r.height]], forKey: "lastArea")
+        }
+    }
     static var catPhotographer: Bool {
         get { d.object(forKey: "catPhotographer") as? Bool ?? true }
         set { d.set(newValue, forKey: "catPhotographer") }

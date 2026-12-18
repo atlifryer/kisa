@@ -5,6 +5,15 @@ import SwiftUI
 final class HistoryWindowController: NSWindowController, NSWindowDelegate {
     private static var instance: HistoryWindowController?
 
+    /// The history shortcut and menu item: closes the window if it's open, otherwise opens it.
+    static func toggle() {
+        if let window = instance?.window, window.isVisible, !window.isMiniaturized {
+            window.performClose(nil)
+        } else {
+            show()
+        }
+    }
+
     static func show() {
         let c = instance ?? HistoryWindowController()
         instance = c

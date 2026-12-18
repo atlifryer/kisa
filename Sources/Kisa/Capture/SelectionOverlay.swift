@@ -3,6 +3,41 @@ import KisaCore
 
 enum OverlayMode {
     case screenshot, record, scrolling, measure
+    /// Like `.screenshot`, but starts out picking a window.
+    case window
+}
+
+/// A window that can be picked in the overlay: its ID, owner and frame in global CoreGraphics
+/// coordinates (origin top-left of the primary display), front to back.
+struct PickableWindow {
+    let id: CGWindowID
+    let owner: String
+    let cgFrame: CGRect
+
+    /// Normal app windows on screen, frontmost first (not Kisa's own, the menu bar, the Dock or the desktop).
+    static func onScreen() -> [PickableWindow] {
+        let own = ProcessInfo.processInfo.processIdentifier
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]] else { return [] }
+        return list.compactMap { info in
+            guard (info[kCGWindowLayer as String] as? Int) == 0,
+                  (info[kCGWindowOwnerPID as String] as? Int32) != own,
+                  (info[kCGWindowAlpha as String] as? Double ?? 1) > 0.01,
+                  let number = info[kCGWindowNumber as String] as? Int,
+                  let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: bounds),
+                  frame.width >= 40, frame.height >= 40 else { return nil }
+            return PickableWindow(id: CGWindowID(number), owner: info[kCGWindowOwnerName as String] as? String ?? "",
+                                  cgFrame: frame)
+        }
+    }
+
+    /// The frame in `screen`'s local AppKit coordinates (origin bottom-left of that screen).
+    func localRect(on screen: NSScreen) -> CGRect {
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? screen.frame.height
+        let global = CGRect(x: cgFrame.minX, y: primaryHeight - cgFrame.maxY, width: cgFrame.width, height: cgFrame.height)
+        return global.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
+    }
 }
 
 struct FrozenScreen {
@@ -15,6 +50,8 @@ struct SelectionResult {
     /// Selected rect in the screen's local AppKit coordinates (points, origin bottom-left).
     let rect: CGRect
     let frozen: CGImage
+    /// Set when a window was picked rather than an area.
+    var windowID: CGWindowID? = nil
 
     var scale: CGFloat { CGFloat(frozen.width) / screen.frame.width }
 
@@ -45,10 +82,16 @@ final class OverlayController {
 
     private init(mode: OverlayMode, frozen: [FrozenScreen], completion: @escaping (SelectionResult?) -> Void) {
         self.completion = completion
+        // Listed before the overlay goes up, so it never includes the overlay itself.
+        let pickable = PickableWindow.onScreen()
         windows = frozen.map { fs in
             let w = OverlayWindow(screen: fs.screen)
             let v = OverlayView(frame: CGRect(origin: .zero, size: fs.screen.frame.size), frozen: fs, mode: mode)
+            v.windowTargets = pickable.map { ($0, $0.localRect(on: fs.screen)) }
             v.onFinish = { [weak self] r in self?.finish(r) }
+            v.onRepeat = { [weak self, weak v] in
+                if self?.repeatLastArea() == false { v?.showToast("No previous area yet") }
+            }
             w.contentView = v
             return w
         }
@@ -67,7 +110,20 @@ final class OverlayController {
         NSCursor.crosshair.set()
     }
 
+    /// Finishes with the last selected area (R), on whichever screen it was. False if there isn't one.
+    private func repeatLastArea() -> Bool {
+        guard let last = Prefs.lastArea,
+              let v = windows.compactMap({ $0.contentView as? OverlayView }).first(where: { $0.frozen.screen.displayID == last.displayID })
+        else { return false }
+        let rect = last.rect.intersection(v.bounds)
+        guard rect.width >= 2, rect.height >= 2 else { return false }
+        finish(SelectionResult(screen: v.frozen.screen, rect: rect, frozen: v.frozen.image))
+        return true
+    }
+
     private func finish(_ r: SelectionResult?) {
+        // Remember areas (not picked windows) for Repeat Last Area.
+        if let r, r.windowID == nil { Prefs.lastArea = (r.screen.displayID, r.rect) }
         for w in windows { w.orderOut(nil) }
         windows = []
         OverlayController.current = nil
@@ -97,8 +153,13 @@ final class OverlayView: NSView {
     let frozen: FrozenScreen
     let mode: OverlayMode
     var onFinish: ((SelectionResult?) -> Void)?
+    var onRepeat: (() -> Void)?
+    /// Windows that can be picked, frontmost first, with their frames in this screen's local coordinates.
+    var windowTargets: [(window: PickableWindow, rect: CGRect)] = []
 
     private var measuring: Bool
+    /// Picking a window instead of dragging an area (Space switches).
+    private var pickingWindow: Bool
     private var pixels: PixelBuffer?
     private var mouse: CGPoint?
     private var dragStart: CGPoint?
@@ -114,6 +175,7 @@ final class OverlayView: NSView {
         self.frozen = frozen
         self.mode = mode
         self.measuring = mode == .measure
+        self.pickingWindow = mode == .window
         self.imgScale = CGFloat(frozen.image.width) / max(frame.width, 1)
         super.init(frame: frame)
         let img = frozen.image
@@ -162,8 +224,14 @@ final class OverlayView: NSView {
         return CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
     }
 
+    /// The frontmost window under the pointer, when picking windows.
+    private var hoveredWindow: (window: PickableWindow, rect: CGRect)? {
+        guard pickingWindow, !measuring, let m = mouse else { return nil }
+        return windowTargets.first { $0.rect.contains(m) }
+    }
+
     private var selectionRect: CGRect? {
-        guard !measuring, let a = dragStart, let b = dragEnd else { return nil }
+        guard !measuring, !pickingWindow, let a = dragStart, let b = dragEnd else { return nil }
         let r = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y))
         return pixelAligned(r.intersection(bounds))
     }
@@ -203,6 +271,8 @@ final class OverlayView: NSView {
     override func mouseDragged(with event: NSEvent) {
         guard let a = dragStart else { return }
         var p = point(event)
+        // Dragging while picking a window selects an area after all.
+        if pickingWindow && hypot(p.x - a.x, p.y - a.y) > 3 { pickingWindow = false }
         if event.modifierFlags.contains(.shift) {
             if measuring {
                 // Snap the ruler to horizontal / vertical.
@@ -233,6 +303,15 @@ final class OverlayView: NSView {
             needsDisplay = true
             return
         }
+        if pickingWindow {
+            dragStart = nil
+            dragEnd = nil
+            guard let target = hoveredWindow else { return }
+            let rect = target.rect.intersection(bounds)
+            guard rect.width >= 2, rect.height >= 2 else { return }
+            onFinish?(SelectionResult(screen: frozen.screen, rect: rect, frozen: frozen.image, windowID: target.window.id))
+            return
+        }
         let rect = moved ? (selectionRect ?? bounds) : bounds
         dragStart = nil
         dragEnd = nil
@@ -246,8 +325,16 @@ final class OverlayView: NSView {
         switch Int(event.keyCode) {
         case 53: // esc
             if measuring && ruler != nil { ruler = nil; needsDisplay = true } else { onFinish?(nil) }
+        case 15: // R: the last area again
+            onRepeat?()
+        case 49: // Space: switch between dragging an area and picking a window
+            if (mode == .screenshot || mode == .window) && !measuring && dragStart == nil {
+                pickingWindow.toggle()
+                needsDisplay = true
+            }
         case 46: // M
-            if mode == .screenshot || mode == .measure {
+            if mode == .screenshot || mode == .measure || mode == .window {
+                pickingWindow = false
                 measuring.toggle()
                 ruler = nil
                 dragStart = nil
@@ -286,7 +373,7 @@ final class OverlayView: NSView {
         NSPasteboard.general.setString(s, forType: .string)
     }
 
-    private func showToast(_ s: String) {
+    func showToast(_ s: String) {
         toast = s
         toastWork?.cancel()
         let w = DispatchWorkItem { [weak self] in self?.toast = nil; self?.needsDisplay = true }
@@ -304,6 +391,8 @@ final class OverlayView: NSView {
 
         if measuring {
             drawMeasure(ctx)
+        } else if pickingWindow {
+            drawWindowPick(ctx)
         } else {
             drawSelection(ctx)
         }
@@ -343,6 +432,26 @@ final class OverlayView: NSView {
                 drawLoupe(ctx, at: m)
             }
         }
+    }
+
+    private func drawWindowPick(_ ctx: CGContext) {
+        ctx.setFillColor(NSColor.black.withAlphaComponent(0.35).cgColor)
+        guard let target = hoveredWindow else {
+            ctx.fill(bounds)
+            return
+        }
+        let r = target.rect
+        ctx.addRect(bounds)
+        ctx.addRect(r)
+        ctx.fillPath(using: .evenOdd)
+        ctx.setFillColor(accent.withAlphaComponent(0.12).cgColor)
+        ctx.fill(r)
+        ctx.setStrokeColor(accent.cgColor)
+        ctx.setLineWidth(3)
+        ctx.stroke(r.insetBy(dx: 1.5, dy: 1.5))
+        let label = target.window.owner.isEmpty ? "\(fmt(r.width)) × \(fmt(r.height))"
+            : "\(target.window.owner)  ·  \(fmt(r.width)) × \(fmt(r.height))"
+        drawPill(label, center: clampedLabel(CGPoint(x: r.midX, y: r.midY)), background: accent.withAlphaComponent(0.95))
     }
 
     private func drawMeasure(_ ctx: CGContext) {
@@ -463,12 +572,14 @@ final class OverlayView: NSView {
         switch (mode, measuring) {
         case (_, true):
             text = "Hover to measure  ·  Drag for a ruler (⇧ to snap)  ·  Click to copy" + (mode == .screenshot || mode == .measure ? "  ·  M capture" : "") + "  ·  Esc"
-        case (.screenshot, _), (.measure, _):
-            text = "Drag to capture  ·  Click for full screen  ·  ⇧ square  ·  M measure  ·  Esc"
+        case (.screenshot, _) where pickingWindow, (.window, _) where pickingWindow, (.measure, _) where pickingWindow:
+            text = "Click a window to capture it  ·  Drag for an area  ·  Space area  ·  R last area  ·  Esc"
+        case (.screenshot, _), (.measure, _), (.window, _):
+            text = "Drag to capture  ·  Click for full screen  ·  ⇧ square  ·  Space window  ·  R last area  ·  M measure  ·  Esc"
         case (.record, _):
-            text = "Drag to select the recording area  ·  Click for full screen  ·  Esc"
+            text = "Drag to select the recording area  ·  Click for full screen  ·  R last area  ·  Esc"
         case (.scrolling, _):
-            text = "Drag over the content you want to scroll  ·  Esc"
+            text = "Drag over the content you want to scroll  ·  R last area  ·  Esc"
         }
         drawPill(text, center: CGPoint(x: bounds.midX, y: bounds.height - 60), font: .systemFont(ofSize: 13, weight: .medium))
     }
